@@ -24,6 +24,7 @@
     .btn.primary{background:linear-gradient(135deg,#2563eb,#3b82f6); border-color:#3b82f6}
     .btn.ghost{background:transparent}
     .btn.small{padding:6px 10px; font-size:14px}
+    .btnSaveContact{background:linear-gradient(135deg,#2563eb,#3b82f6); border-color:#3b82f6}
 
     /* Left column */
     .filter-wrap{gap:10px}
@@ -141,11 +142,11 @@
         <div class="bd">
 
           <div class="editor">
-            <textarea id="contentContact" placeholder="聯絡人(含職稱、電話；LINE)"></textarea>
+            <textarea id="content" placeholder="聯絡人(含職稱、電話；LINE)"></textarea>
             <div style="display:flex; gap:8px; align-items:center; justify-content:space-between">
               <div class="readonly-note" id="roNote">請輸入密碼執行儲存動作</div>
               <div style="display:flex; gap:8px">
-                <button id="btnSaveContact">儲存</button> 
+                <button class="btn primary" id="btnSaveContact">儲存</button>
               </div></div></div></div>
         </div>
         
@@ -417,17 +418,6 @@ el.btnSave.addEventListener('click', async ()=>{
   await saveData(s.id, state.selectedTab, txt); // 儲存到 Firestore
   pushLog(s.id, state.selectedTab, txt);       // 本地紀錄
   saveState();                                 // 本地 localStorage
-  renderHistory();
-});
-
-//儲存聯絡人資料
-el.btnSaveContact.addEventListener('click', async ()=>{
-  const s = getStoreById(state.selectedStoreId);
-  if(!s){ alert('請先選擇店家'); return; }
-  const txt = el.contentContact.value;
-  await saveData(s.id, '聯絡窗口', txt); // 直接存到 Firestore
-  pushLog(s.id, '聯絡窗口', txt);       // 本地紀錄
-  saveState();                         
   renderHistory();
 });
 
