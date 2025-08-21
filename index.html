@@ -141,11 +141,11 @@
         <div class="bd">
 
           <div class="editor">
-            <textarea id="content" placeholder="聯絡人(含職稱、電話；LINE)"></textarea>
+            <textarea id="contentContact" placeholder="聯絡人(含職稱、電話；LINE)"></textarea>
             <div style="display:flex; gap:8px; align-items:center; justify-content:space-between">
               <div class="readonly-note" id="roNote">請輸入密碼執行儲存動作</div>
               <div style="display:flex; gap:8px">
-                <button class="btn primary" id="btnSave">儲存</button>
+                <button id="btnSaveContact">儲存</button> 
               </div></div></div></div>
         </div>
         
@@ -213,13 +213,7 @@
     "悠旅生活事業股份有限公司台北市第三十一分公司"
   ];
 
-  //選擇店家時更新店名
-  document.querySelectorAll(".store-button").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const storeName = btn.textContent.trim(); 
-    document.getElementById("currentStoreName").textContent = storeName;
-  });
-});
+
 
 
   const TABS = ["防火管理人","組訓","計劃書","場所大事記","其他"];
@@ -364,20 +358,23 @@
     if(state.logs[id].length>200) state.logs[id].length=200;
   }
 
-  function renderRight(){
-    renderTabs();
-    const s = getStoreById(state.selectedStoreId);
-    if(!s){ el.selectedName.textContent='（尚未選擇店家）'; el.content.value=''; el.content.disabled=true; el.roNote.style.opacity=1; renderHistory(); return; }
-    el.selectedName.textContent = s.name;
+async function renderRight(){
+  renderTabs();
+  const s = getStoreById(state.selectedStoreId);
+  if(!s){ el.selectedName.textContent='（尚未選擇店家）'; el.content.value=''; el.content.disabled=true; el.roNote.style.opacity=1; renderHistory(); return; }
 
-    // content
-    const text = getContent(s.id, state.selectedTab);
-    el.content.value = text;
-    const isAdmin = state.role==='admin';
-    el.content.disabled = !isAdmin;
+  el.selectedName.textContent = s.name;
 
-    renderHistory();
-  }
+  const text = await loadData(s.id, state.selectedTab);  // 從 Firestore 讀取
+  el.content.value = text;
+
+  const isAdmin = state.role==='admin';
+  el.content.disabled = !isAdmin;
+  el.roNote.textContent = isAdmin ? '管理者模式，可編輯並儲存。' : '目前為訪客模式，僅可檢視。';
+
+  renderHistory();
+}
+
 
   function renderHistory(){
     const s = getStoreById(state.selectedStoreId);
@@ -407,16 +404,31 @@
   el.q.addEventListener('input', ()=>{ state.q = el.q.value; render(); });
   el.clearQ.addEventListener('click', ()=>{ el.q.value=''; state.q=''; render(); });
 
-  document.getElementById("btnSave").addEventListener("click", () => {
-    const password = prompt("請輸入管理者密碼");
-    if (password === "123514") {
-        // ✅ 密碼正確 → 執行原本的儲存程式碼
-        alert("儲存成功！");
-        // 在這裡放原本的「儲存邏輯」程式碼
-    } else {
-        // ❌ 密碼錯誤 → 提示並中止
-        alert("您未有權限編輯");
-    }
+
+el.btnSave.addEventListener('click', async ()=>{
+  const s = getStoreById(state.selectedStoreId);
+  if(!s){ alert('請先選擇店家'); return; }
+
+  const txt = el.content.value;
+
+  const pwd = prompt("請輸入管理者密碼：");
+  if(pwd !== "123514"){ alert("您未有權限編輯"); return; }
+
+  await saveData(s.id, state.selectedTab, txt); // 儲存到 Firestore
+  pushLog(s.id, state.selectedTab, txt);       // 本地紀錄
+  saveState();                                 // 本地 localStorage
+  renderHistory();
+});
+
+//儲存聯絡人資料
+el.btnSaveContact.addEventListener('click', async ()=>{
+  const s = getStoreById(state.selectedStoreId);
+  if(!s){ alert('請先選擇店家'); return; }
+  const txt = el.contentContact.value;
+  await saveData(s.id, '聯絡窗口', txt); // 直接存到 Firestore
+  pushLog(s.id, '聯絡窗口', txt);       // 本地紀錄
+  saveState();                         
+  renderHistory();
 });
 
 
@@ -440,4 +452,49 @@
   render();
   </script>
 </body>
+
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+  import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-analytics.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDkW9YJ_fT2C19iaUJs2t-nf9z2eKEQRJI",
+    authDomain: "longsang3-99825.firebaseapp.com",
+    projectId: "longsang3-99825",
+    storageBucket: "longsang3-99825.firebasestorage.app",
+    messagingSenderId: "458651943978",
+    appId: "1:458651943978:web:d054b173ff8d9c59ecef53",
+    measurementId: "G-PTNE10LRNH"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const analytics = getAnalytics(app);
+
+  async function saveData(storeId, tab, value) {
+    try {
+      const docRef = doc(db, "stores", storeId);
+      await setDoc(docRef, { [tab]: value }, { merge: true });
+      console.log("儲存成功");
+    } catch (e) {
+      console.error("儲存失敗", e);
+    }
+  }
+
+  async function loadData(storeId, tab) {
+    try {
+      const docRef = doc(db, "stores", storeId);
+      const docSnap = await getDoc(docRef);
+      return docSnap.exists() ? docSnap.data()[tab] || "" : "";
+    } catch (e) {
+      console.error("讀取失敗", e);
+      return "";
+    }
+  }
+</script>
+
+
+
 </html>
